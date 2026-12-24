@@ -1,67 +1,109 @@
-import type { Request, Response } from "express";
+import type { Request, Response, NextFunction } from "express";
 import { BatchService } from "./batch.service.js";
 
-const getAllBatches=(req:Request,res:Response)=>{
-    const batches=BatchService.getallBatches();
-    
-    res.status(200).json({
-        success: true,
-        data: batches
-    });
-}
+const getAllBatches = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const batches = await BatchService.getallBatches();
 
-const getBatchById=(req:Request,res:Response)=>{
-    const id=req.params.id;
-    const batch=BatchService.getBatchById(typeof id === "string" ? Number.parseInt(id, 10) : NaN);
-    res.status(200).json({
-        success: true,
-        data: batch
-    });
-}
-
-const createBatch=(req:Request,res:Response)=>{
-    const {name,description}=req.body;
-    const batch=BatchService.createBatch(name,description);
-    res.status(201).json({
-        success: true,
-        data: batch
-    });
-}
-     
-
-const updateBatch=(req:Request,res:Response)=>{
-    const id=req.params.id;
-    const {name,description}=req.body; 
-    const batch=BatchService.updateBatch(typeof id === "string" ? Number.parseInt(id, 10) : NaN,name,description); 
-    res.status(200).json({
-        success: true,
-        data: batch
-    });
-}
-
- 
-
-const deleteBatch=(req:Request,res:Response)=>{
-    const id=req.params.id;
-    const batch=BatchService.deleteBatch(typeof id === "string" ? Number.parseInt(id, 10) : NaN);
-    if (!batch) {
-        return res.status(404).json({
-            success: false,
-            message: `Batch with id ${id} not found`
+        res.status(200).json({
+            success: true,
+            data: batches
         });
+    } catch (error) {
+        next(error);
     }
-    return res.status(200).json({
-        success: true,
-        message: `${batch.name} with id ${id} deleted successfully`
-    });
+};
+
+const getOperatorBatches = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    try {
+        if (!req.operator?.id) {
+            res.status(401).json({
+                success: false,
+                message: "Operator authentication required",
+            });
+            return;
+        }
+
+        const result = await BatchService.getOperatorBatches(
+            req.operator.id
+        );
+
+        res.status(200).json({
+            success: true,
+            message: "Operator batches retrieved successfully",
+            data: result,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+const getBatchById = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const id = req.params.id as string;
+        const singleBatch = await BatchService.getBatchById(id);
+        res.status(200).json({
+            success: true,
+            data: singleBatch
+        });
+
+    } catch (error) {
+        next(error);
+    }
 }
 
 
-export const BatchController={
+const createBatch = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    try {
+        if (!req.operator) {
+            res.status(401).json({
+                success: false,
+                message: "Operator authentication required",
+            });
+            return;
+        }
+
+        const batch = await BatchService.createBatch(
+            req.body,
+            req.operator
+        );
+
+        if (!batch) {
+            res.status(409).json({
+                success: false,
+                message: "A batch with this title, district and harvest date already exists.",
+            });
+            return;
+        }
+
+        res.status(201).json({
+            success: true,
+            message: "Batch created successfully",
+            data: batch,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+
+
+
+export const BatchController = {
     getAllBatches,
-    getBatchById,
+     getBatchById,
     createBatch,
-    updateBatch,
-    deleteBatch
+    getOperatorBatches
+    // updateBatch,
+    // deleteBatch
 
 }

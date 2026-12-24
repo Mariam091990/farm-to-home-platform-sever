@@ -13,6 +13,7 @@ export const connectDB = async (): Promise<void> => {
         throw error;
     }
 };
+
 //  optional: listen for connection events
 mongoose.connection.on("connected", () => {
     console.log("MongoDB connected");
