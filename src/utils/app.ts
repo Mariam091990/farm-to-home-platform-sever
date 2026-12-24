@@ -3,22 +3,24 @@ import express, { Application } from "express";
 import cors from "cors";
 import type { Request, Response } from "express";
 
-import router from "./routes/index.js";
+import router from "../routes/index.js";
 
-import globalErrorHandler from "./middlewares/globalErrorHandler.js";
+import globalErrorHandler from "../middlewares/globalErrorHandler.js";
 
 
 const app:Application = express();
+
 app.use (cors());
 
-// Middleware
+// Stripe webhook: preserve the raw request body
+app.use(
+    "/api/v1/payments/webhook",
+    express.raw({ type: "application/json" })
+);
+
+// General middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-
-
-
-
 
 app.use("/api/v1", router); 
 

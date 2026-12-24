@@ -1,0 +1,99 @@
+import Stripe from "stripe";
+import env from "../../config/env.js";
+import { PaymentService } from "./payment.service.js";
+if (!env.STRIPE_SECRET_KEY) {
+    throw new Error("STRIPE_SECRET_KEY is not configured");
+}
+const stripe = new Stripe(env.STRIPE_SECRET_KEY);
+// Create Stripe Checkout Session
+const createCheckoutSession = async (req, res) => {
+    try {
+        const { orderId } = req.body;
+        if (!orderId || typeof orderId !== "string") {
+            res.status(400).json({
+                success: false,
+                message: "Valid order ID is required",
+            });
+            return;
+        }
+        if (!req.buyer?.email) {
+            res.status(401).json({
+                success: false,
+                message: "Buyer authentication is required",
+            });
+            return;
+        }
+        const result = await PaymentService.createCheckoutSession(orderId, req.buyer.email);
+        res.status(200).json({
+            success: true,
+            message: "Stripe Checkout session created successfully",
+            data: result,
+        });
+    }
+    catch (error) {
+        res.status(400).json({
+            success: false,
+            message: error instanceof Error
+                ? error.message
+                : "Unable to create Stripe Checkout session",
+        });
+    }
+};
+// Handle Stripe webhook
+const handleStripeWebhook = async (req, res) => {
+    const signature = req.headers["stripe-signature"];
+    if (!env.STRIPE_WEBHOOK_SECRET) {
+        res.status(500).json({
+            success: false,
+            message: "Stripe webhook secret is not configured",
+        });
+        return;
+    }
+    if (typeof signature !== "string") {
+        res.status(400).json({
+            success: false,
+            message: "Stripe signature is missing",
+        });
+        return;
+    }
+    if (!Buffer.isBuffer(req.body)) {
+        res.status(400).json({
+            success: false,
+            message: "Invalid webhook request body",
+        });
+        return;
+    }
+    let event;
+    try {
+        event = stripe.webhooks.constructEvent(req.body, signature, env.STRIPE_WEBHOOK_SECRET);
+    }
+    catch (error) {
+        res.status(400).json({
+            success: false,
+            message: error instanceof Error
+                ? `Webhook signature verification failed: ${error.message}`
+                : "Invalid Stripe webhook signature",
+        });
+        return;
+    }
+    try {
+        await PaymentService.handleStripeWebhook(event);
+        res.status(200).json({
+            success: true,
+            message: "Stripe webhook processed successfully",
+        });
+    }
+    catch (error) {
+        console.error("Stripe webhook processing error:", error);
+        // Return 500 so Stripe can retry the event.
+        res.status(500).json({
+            success: false,
+            message: "Unable to process Stripe webhook",
+        });
+    }
+};
+export const PaymentController = {
+    createCheckoutSession,
+    handleStripeWebhook,
+};
+//# sourceMappingURL=payment.controller.js.map

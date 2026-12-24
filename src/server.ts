@@ -1,5 +1,5 @@
 
-import app from "./app.js";
+import app from "./utils/app.js";
 import connectedDB from "./config/db.js";
 import env from "./config/env.js";
 
