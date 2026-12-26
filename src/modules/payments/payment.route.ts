@@ -19,4 +19,6 @@ router.post(
     PaymentController.handleStripeWebhook
 );
 
+router.get("/", verifyBuyer, PaymentController.getMyPayments);
+
 export const PaymentRoutes = router;

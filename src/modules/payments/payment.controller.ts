@@ -122,8 +122,36 @@ const handleStripeWebhook = async (
         });
     }
 };
+const getMyPayments = async (req: Request, res: Response) => {
+    try {
+        if (!req.buyer?.email) {
+            res.status(401).json({
+                success: false,
+                message: "Buyer authentication is required",
+            });
+            return;
+        }
+
+        const buyerEmail = req.buyer.email;
+
+        const payments = await PaymentService.getMyPayments(buyerEmail);
+
+        res.status(200).json({
+            success: true,
+            message: "Payment history retrieved successfully",
+            data: payments,
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Failed to retrieve payment history",
+            error: error instanceof Error ? error.message : "Unknown error",
+        });
+    }
+};
 
 export const PaymentController = {
     createCheckoutSession,
     handleStripeWebhook,
+    getMyPayments
 };

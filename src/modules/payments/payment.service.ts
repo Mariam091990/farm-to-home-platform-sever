@@ -367,7 +367,20 @@ const handleStripeWebhook = async (event: Stripe.Event) => {
     }
 };
 
+// Get payment history for the logged-in buyer
+const getMyPayments = async (buyerEmail: string) => {
+    return await Payment.find({
+        buyerEmail: buyerEmail.toLowerCase(),
+    })
+        .populate({
+            path: "orderId",
+            select: "batchTitle",
+        })
+        .sort({ createdAt: -1 });
+};
+
 export const PaymentService = {
     createCheckoutSession,
     handleStripeWebhook,
+    getMyPayments
 };
