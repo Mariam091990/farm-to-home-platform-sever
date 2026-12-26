@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 import { IBatch, BatchStatus } from "./batch.interface.js";
 import { Batch } from "./batch.model.js";
 import { Crop } from "../crops/crop.model.js";
-
+import { Order } from "../orders/order.model.js";
 const getallBatches = async (): Promise<IBatch[]> => {
     return await Batch.find().sort({ createdAt: -1 });
 };
@@ -152,9 +152,251 @@ const createBatch = async (
     return await Batch.create(batchData);
 };
 
+const updateBatch = async (
+    id: string,
+    operatorId: string,
+    payload: Record<string, unknown>
+) => {
+    if (!Types.ObjectId.isValid(id)) {
+        throw new Error("Invalid batch ID");
+    }
+
+    const batch = await Batch.findOne({
+        _id: id,
+        operatorId,
+    });
+
+    if (!batch) {
+        throw new Error("Batch not found or access denied");
+    }
+
+    if (batch.status !== "open") {
+        throw new Error("Only open batches can be edited");
+    }
+
+    const soldKg = batch.totalKg - batch.availableKg;
+
+    const totalKg =
+        payload.totalKg !== undefined
+            ? Number(payload.totalKg)
+            : batch.totalKg;
+
+    if (!Number.isFinite(totalKg) || totalKg <= 0) {
+        throw new Error("Total quantity must be a positive number");
+    }
+
+    if (totalKg < soldKg) {
+        throw new Error(
+            `Total quantity cannot be less than ${soldKg} kg already sold`
+        );
+    }
+
+    const editableFields = [
+        "title",
+        "description",
+        "image",
+        "district",
+        "harvestDate",
+        "pricePerKg",
+        "minOrderKg",
+        "deliveryCharge",
+    ] as const;
+
+    for (const field of editableFields) {
+        if (payload[field] !== undefined) {
+            if (field === "harvestDate") {
+                const date = new Date(String(payload[field]));
+
+                if (Number.isNaN(date.getTime())) {
+                    throw new Error("Invalid harvest date");
+                }
+
+                batch.harvestDate = date;
+            } else if (
+                field === "pricePerKg" ||
+                field === "minOrderKg" ||
+                field === "deliveryCharge"
+            ) {
+                const value = Number(payload[field]);
+
+                if (!Number.isFinite(value) || value <= 0) {
+                    throw new Error(`${field} must be a positive number`);
+                }
+
+                if (field === "pricePerKg") batch.pricePerKg = value;
+                if (field === "minOrderKg") batch.minOrderKg = value;
+                if (field === "deliveryCharge") batch.deliveryCharge = value;
+            } else {
+                const value = String(payload[field]).trim();
+
+                if (!value) {
+                    throw new Error(`${field} cannot be empty`);
+                }
+
+                if (field === "title") batch.title = value;
+                if (field === "description") batch.description = value;
+                if (field === "image") batch.image = value;
+                if (field === "district") batch.district = value;
+            }
+        }
+    }
+
+    if (batch.minOrderKg > totalKg) {
+        throw new Error("Minimum order cannot exceed total quantity");
+    }
+
+    batch.totalKg = totalKg;
+    batch.availableKg = totalKg - soldKg;
+
+    await batch.save();
+
+    return batch;
+};
+
+const deleteBatch = async (id: string, operatorId: string) => {
+    if (!Types.ObjectId.isValid(id)) {
+        throw new Error("Invalid batch ID");
+    }
+
+    const batch = await Batch.findOne({
+        _id: id,
+        operatorId,
+    });
+
+    if (!batch) {
+        throw new Error("Batch not found or access denied");
+    }
+
+    const confirmedOrder = await Order.exists({
+        batchId: batch._id,
+        status: "confirmed",
+    });
+
+    if (confirmedOrder) {
+        throw new Error(
+            "Cannot delete a batch with confirmed orders"
+        );
+    }
+
+    await Batch.findByIdAndDelete(id);
+
+    return batch;
+};
+
+const updateBatchStatus = async (
+    id: string,
+    operatorId: string,
+    status: BatchStatus
+) => {
+    if (!Types.ObjectId.isValid(id)) {
+        throw new Error("Invalid batch ID");
+    }
+
+    const batch = await Batch.findOne({
+        _id: id,
+        operatorId,
+    });
+
+    if (!batch) {
+        throw new Error("Batch not found or access denied");
+    }
+
+    if (
+        batch.status === "open" &&
+        status === "dispatched"
+    ) {
+        await Order.updateMany(
+            {
+                batchId: batch._id,
+                status: "confirmed",
+            },
+            {
+                $set: { status: "dispatched" },
+            }
+        );
+    } else if (
+        batch.status === "dispatched" &&
+        status === "delivered"
+    ) {
+        await Order.updateMany(
+            {
+                batchId: batch._id,
+                status: "dispatched",
+            },
+            {
+                $set: { status: "delivered" },
+            }
+        );
+    } else if (
+        batch.status === "open" &&
+        status === "cancelled"
+    ) {
+        await Order.updateMany(
+            {
+                batchId: batch._id,
+                status: "confirmed",
+            },
+            {
+                $set: {
+                    status: "cancelled",
+                    paymentStatus: "refund_pending",
+                },
+            }
+        );
+    } else {
+        throw new Error(
+            `Invalid status transition: ${batch.status} to ${status}`
+        );
+    }
+
+    batch.status = status;
+    await batch.save();
+
+    return batch;
+};
+const getBatchOrders = async (
+    batchId: string,
+    operatorId: string
+) => {
+    if (!Types.ObjectId.isValid(batchId)) {
+        throw new Error("Invalid batch ID");
+    }
+
+    const batch = await Batch.findOne({
+        _id: batchId,
+        operatorId,
+    });
+
+    if (!batch) {
+        throw new Error("Batch not found or access denied");
+    }
+
+    const orders = await Order.find({
+        batchId: batch._id,
+    }).sort({ createdAt: -1 });
+
+    const revenue = orders
+        .filter((order) => order.paymentStatus === "paid")
+        .reduce((total, order) => total + order.totalAmount, 0);
+
+    return {
+        batch,
+        orders,
+        summary: {
+            totalOrders: orders.length,
+            totalKgSold: batch.totalKg - batch.availableKg,
+            kgLeft: batch.availableKg,
+            revenue,
+        },
+    };
+};
 export const BatchService = {
     getallBatches,
     getBatchById,
     createBatch,
-    getOperatorBatches
+    getOperatorBatches,
+    updateBatch,
+    deleteBatch,
+    updateBatchStatus,
+    getBatchOrders,
 };
