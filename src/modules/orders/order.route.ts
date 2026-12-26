@@ -8,4 +8,6 @@ const router = express.Router();
 
 router.post("/", verifyBuyer, OrderController.createOrder);
 
+router.get("/", verifyBuyer, OrderController.getMyOrders);
+
 export const OrderRoutes = router;

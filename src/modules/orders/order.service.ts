@@ -126,6 +126,18 @@ const createOrder = async (
     return order;
 };
 
+const getMyOrders = async (buyerId: string, status?: string) => {
+    const filter: Record<string, unknown> = { buyerId };
+
+    if (status && status !== "all") {
+        filter.status = status;
+    }
+
+    return Order.find(filter).sort({ createdAt: -1 });
+};
+
+
 export const OrderService = {
     createOrder,
+    getMyOrders
 };
