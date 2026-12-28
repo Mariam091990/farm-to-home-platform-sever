@@ -150,8 +150,28 @@ const getMyPayments = async (req: Request, res: Response) => {
     }
 };
 
+const getAllPayments = async (req: Request, res: Response) => {
+    try {
+        const result = await PaymentService.getAllPayments();
+
+        res.status(200).json({
+            success: true,
+            message: "Payments retrieved successfully",
+            data: result,
+        });
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Failed to retrieve payments",
+            error: error instanceof Error ? error.message : "Unknown error",
+        });
+    }
+};
+
+
 export const PaymentController = {
     createCheckoutSession,
     handleStripeWebhook,
-    getMyPayments
+    getMyPayments,
+    getAllPayments
 };

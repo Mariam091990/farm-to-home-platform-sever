@@ -379,8 +379,16 @@ const getMyPayments = async (buyerEmail: string) => {
         .sort({ createdAt: -1 });
 };
 
+const getAllPayments = async()=>{
+    return Payment.find().sort ({createdAt: -1})
+}
+
+
+
+
 export const PaymentService = {
     createCheckoutSession,
     handleStripeWebhook,
-    getMyPayments
+    getMyPayments,
+    getAllPayments
 };

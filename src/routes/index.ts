@@ -19,5 +19,14 @@ router.use("/orders", OrderRoutes);
 
 router.use("/payments", PaymentRoutes);
 
+router.use("/payments", (req, res) => {
+  console.log("Payment fallback reached:", req.method, req.originalUrl);
+
+  res.status(404).json({
+    success: false,
+    message: "Payment route not matched",
+  });
+});
+
 export default router;
 
