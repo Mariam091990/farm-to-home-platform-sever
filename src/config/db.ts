@@ -5,7 +5,7 @@ import env from './env.js';
 
 export const connectDB = async (): Promise<void> => {
     try {
-        await mongoose.connect(env.DATABASE_URL);
+        await mongoose.connect(env.DATABASE_URL, {dbName:env.DB_NAME});
         console.log("MongoDB connected successfully");
     } catch (error) {
         console.error("MongoDB connection error:", error);

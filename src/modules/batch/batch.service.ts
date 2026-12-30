@@ -7,14 +7,66 @@ import { Order } from "../orders/order.model.js";
 const getallBatches = async (): Promise<IBatch[]> => {
     return await Batch.find().sort({ createdAt: -1 });
 };
+// const getOperatorBatches = async (operatorId: string) => {
+//     if (!Types.ObjectId.isValid(operatorId)) {
+//         throw new Error("Invalid operator ID");
+//     }
+
+//     return await Batch.find({
+//         operatorId: new Types.ObjectId(operatorId),
+//     }).sort({ createdAt: -1 });
+// };
+
+// const getOperatorBatches = async (operatorId: string) => {
+//     if (!Types.ObjectId.isValid(operatorId)) {
+//         throw new Error("Invalid operator ID");
+//     }
+
+//     const batches = await Batch.find({ operatorId }).sort({
+//         createdAt: -1,
+//     });
+
+//     const batchIds = batches.map((batch) => batch._id);
+
+//     const confirmedBatchIds = await Order.distinct("batchId", {
+//         batchId: { $in: batchIds },
+//         status: "confirmed",
+//     });
+
+//     const confirmedBatchIdSet = new Set(
+//         confirmedBatchIds.map((id) => id.toString())
+//     );
+
+//     return batches.map((batch) => ({
+//         ...batch.toObject(),
+//         hasConfirmedOrders: confirmedBatchIdSet.has(
+//             batch._id.toString()
+//         ),
+//     }));
+// };
+
 const getOperatorBatches = async (operatorId: string) => {
     if (!Types.ObjectId.isValid(operatorId)) {
         throw new Error("Invalid operator ID");
     }
 
-    return await Batch.find({
+    const batches = await Batch.find({
         operatorId: new Types.ObjectId(operatorId),
     }).sort({ createdAt: -1 });
+
+    const confirmedBatchIds = await Order.distinct("batchId", {
+        batchId: { $in: batches.map((batch) => batch._id) },
+        status: "confirmed",
+    });
+
+    const confirmedIds = new Set(
+        confirmedBatchIds.map((id) => id.toString())
+    );
+
+    return batches.map((batch) => ({
+        ...batch.toObject(),
+        hasConfirmedOrders: confirmedIds.has(batch._id.toString()),
+    }));
 };
 
 const getBatchById = async (id: string) => {
@@ -301,10 +353,36 @@ const updateBatchStatus = async (
         throw new Error("Batch not found or access denied");
     }
 
+    // if (
+    //     batch.status === "open" &&
+    //     status === "dispatched"
+    // ) {
+    //     await Order.updateMany(
+    //         {
+    //             batchId: batch._id,
+    //             status: "confirmed",
+    //         },
+    //         {
+    //             $set: { status: "dispatched" },
+    //         }
+    //     );
+    // }
+
     if (
         batch.status === "open" &&
         status === "dispatched"
     ) {
+        const confirmedOrders = await Order.countDocuments({
+            batchId: batch._id,
+            status: "confirmed",
+        });
+
+        if (confirmedOrders === 0) {
+            throw new Error(
+                "This batch cannot be dispatched because it has no confirmed orders."
+            );
+        }
+
         await Order.updateMany(
             {
                 batchId: batch._id,
@@ -314,6 +392,7 @@ const updateBatchStatus = async (
                 $set: { status: "dispatched" },
             }
         );
+
     } else if (
         batch.status === "dispatched" &&
         status === "delivered"
@@ -331,10 +410,13 @@ const updateBatchStatus = async (
         batch.status === "open" &&
         status === "cancelled"
     ) {
+
+        // Paid confirmed orders: cancel and mark refund pending
         await Order.updateMany(
             {
                 batchId: batch._id,
                 status: "confirmed",
+                paymentStatus: "paid",
             },
             {
                 $set: {
@@ -343,6 +425,21 @@ const updateBatchStatus = async (
                 },
             }
         );
+        // Unpaid confirmed orders: cancel but keep payment unpaid
+        await Order.updateMany(
+            {
+                batchId: batch._id,
+                status: "confirmed",
+                paymentStatus: "unpaid",
+            },
+            {
+                $set: {
+                    status: "cancelled",
+                },
+            }
+        );
+
+
     } else {
         throw new Error(
             `Invalid status transition: ${batch.status} to ${status}`

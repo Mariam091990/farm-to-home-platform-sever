@@ -117,6 +117,7 @@ const updateBatchStatus = async (
         const { status } = req.body;
 
         if (
+            typeof status !== "string" ||
             !["open", "dispatched", "delivered", "cancelled"].includes(status)
         ) {
             res.status(400).json({
@@ -129,7 +130,7 @@ const updateBatchStatus = async (
         const batch = await BatchService.updateBatchStatus(
             req.params.id as string,
             req.operator.id,
-            status
+            status as Parameters<typeof BatchService.updateBatchStatus>[2]
         );
 
         res.status(200).json({
@@ -226,13 +227,13 @@ const getBatchOrders = async (
 
 export const BatchController = {
     getAllBatches,
-     getBatchById,
+    getBatchById,
     createBatch,
     getOperatorBatches,
     updateBatch,
     deleteBatch,
     updateBatchStatus,
     getBatchOrders
-    
+
 
 }
