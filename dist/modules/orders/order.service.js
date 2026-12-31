@@ -74,7 +74,15 @@ const createOrder = async (payload, buyer) => {
     });
     return order;
 };
+const getMyOrders = async (buyerId, status) => {
+    const filter = { buyerId };
+    if (status && status !== "all") {
+        filter.status = status;
+    }
+    return Order.find(filter).sort({ createdAt: -1 });
+};
 export const OrderService = {
     createOrder,
+    getMyOrders
 };
 //# sourceMappingURL=order.service.js.map

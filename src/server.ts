@@ -1,6 +1,8 @@
 import { setServers } from "node:dns/promises";
 
 setServers(["1.1.1.1", "8.8.8.8"]);
+
+
 import app from "./utils/app.js";
 import connectedDB from "./config/db.js";
 import env from "./config/env.js";

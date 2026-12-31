@@ -48,7 +48,35 @@ const createOrder = async (req, res) => {
         });
     }
 };
+const getMyOrders = async (req, res) => {
+    try {
+        const buyerId = req.buyer?.id;
+        if (!buyerId) {
+            res.status(401).json({
+                success: false,
+                message: "Unauthorized",
+            });
+            return;
+        }
+        const { status } = req.query;
+        const orders = await OrderService.getMyOrders(buyerId, typeof status === "string" ? status : undefined);
+        res.status(200).json({
+            success: true,
+            message: "Orders retrieved successfully",
+            data: orders,
+        });
+    }
+    catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error instanceof Error
+                ? error.message
+                : "Failed to retrieve orders",
+        });
+    }
+};
 export const OrderController = {
     createOrder,
+    getMyOrders
 };
 //# sourceMappingURL=order.controller.js.map

@@ -5,7 +5,7 @@ import { UserRoutes } from "../modules/user/user.route.js";
 import { CropRoutes } from "../modules/crops/crop.route.js";
 import { OrderRoutes } from "../modules/orders/order.route.js";
 import { PaymentRoutes } from "../modules/payments/payment.route.js";
-
+import { aiRouter } from "../modules/ai/ai.routes.js";
 
 const router = Router();
 
@@ -27,6 +27,9 @@ router.use("/payments", (req, res) => {
     message: "Payment route not matched",
   });
 });
+
+router.use("/ai", aiRouter);
+
 
 export default router;
 

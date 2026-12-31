@@ -78,6 +78,10 @@ const handleStripeWebhook = async (
         return;
     }
 
+console.log("Webhook signature received:", !!signature);
+console.log("Webhook body is Buffer:", Buffer.isBuffer(req.body));
+console.log("Webhook body type:", typeof req.body);
+
     if (!Buffer.isBuffer(req.body)) {
         res.status(400).json({
             success: false,
@@ -102,7 +106,10 @@ const handleStripeWebhook = async (
                     ? `Webhook signature verification failed: ${error.message}`
                     : "Invalid Stripe webhook signature",
         });
+console.error("Webhook signature verification error:", error);
+
         return;
+        
     }
 
     try {

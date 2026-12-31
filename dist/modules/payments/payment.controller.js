@@ -56,6 +56,9 @@ const handleStripeWebhook = async (req, res) => {
         });
         return;
     }
+    console.log("Webhook signature received:", !!signature);
+    console.log("Webhook body is Buffer:", Buffer.isBuffer(req.body));
+    console.log("Webhook body type:", typeof req.body);
     if (!Buffer.isBuffer(req.body)) {
         res.status(400).json({
             success: false,
@@ -74,6 +77,7 @@ const handleStripeWebhook = async (req, res) => {
                 ? `Webhook signature verification failed: ${error.message}`
                 : "Invalid Stripe webhook signature",
         });
+        console.error("Webhook signature verification error:", error);
         return;
     }
     try {
@@ -92,8 +96,52 @@ const handleStripeWebhook = async (req, res) => {
         });
     }
 };
+const getMyPayments = async (req, res) => {
+    try {
+        if (!req.buyer?.email) {
+            res.status(401).json({
+                success: false,
+                message: "Buyer authentication is required",
+            });
+            return;
+        }
+        const buyerEmail = req.buyer.email;
+        const payments = await PaymentService.getMyPayments(buyerEmail);
+        res.status(200).json({
+            success: true,
+            message: "Payment history retrieved successfully",
+            data: payments,
+        });
+    }
+    catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Failed to retrieve payment history",
+            error: error instanceof Error ? error.message : "Unknown error",
+        });
+    }
+};
+const getAllPayments = async (req, res) => {
+    try {
+        const result = await PaymentService.getAllPayments();
+        res.status(200).json({
+            success: true,
+            message: "Payments retrieved successfully",
+            data: result,
+        });
+    }
+    catch (error) {
+        res.status(500).json({
+            success: false,
+            message: "Failed to retrieve payments",
+            error: error instanceof Error ? error.message : "Unknown error",
+        });
+    }
+};
 export const PaymentController = {
     createCheckoutSession,
     handleStripeWebhook,
+    getMyPayments,
+    getAllPayments
 };
 //# sourceMappingURL=payment.controller.js.map

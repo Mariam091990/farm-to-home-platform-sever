@@ -129,11 +129,15 @@ const handleSuccessfulPayment = async (checkoutSession) => {
     if (!paymentId) {
         throw new Error("Payment ID is missing from Stripe metadata");
     }
+    const paymentIntentId = typeof checkoutSession.payment_intent === "string"
+        ? checkoutSession.payment_intent
+        : checkoutSession.payment_intent?.id;
     const dbSession = await mongoose.startSession();
     try {
         await dbSession.withTransaction(async () => {
             const payment = await Payment.findById(paymentId)
                 .session(dbSession);
+            // Prevent duplicate webhook processing.
             if (!payment || payment.status !== "PENDING") {
                 return;
             }
@@ -142,6 +146,7 @@ const handleSuccessfulPayment = async (checkoutSession) => {
             if (!order) {
                 throw new Error("Associated order not found");
             }
+            // If the order is already paid, only validate this payment record.reducing batch quantity a second time.
             if (order.paymentStatus === "paid") {
                 await Payment.updateOne({
                     _id: payment._id,
@@ -154,8 +159,8 @@ const handleSuccessfulPayment = async (checkoutSession) => {
                 }, { session: dbSession });
                 return;
             }
-            // Reduce available batch quantity atomically.
-            const batchUpdate = await Batch.updateOne({
+            // Atomically check availability and reduce batch quantity.
+            const updatedBatch = await Batch.findOneAndUpdate({
                 _id: order.batchId,
                 status: "open",
                 availableKg: { $gte: order.quantityKg },
@@ -163,10 +168,43 @@ const handleSuccessfulPayment = async (checkoutSession) => {
                 $inc: {
                     availableKg: -order.quantityKg,
                 },
-            }, { session: dbSession });
-            if (batchUpdate.modifiedCount !== 1) {
-                throw new Error("Insufficient batch quantity to complete this order");
+            }, {
+                new: true,
+                session: dbSession,
+            });
+            // Payment succeeded, but the requested stock is unavailable.
+            if (!updatedBatch) {
+                const orderUpdate = await Order.updateOne({
+                    _id: order._id,
+                    paymentStatus: "unpaid",
+                }, {
+                    $set: {
+                        status: "cancelled",
+                        paymentStatus: "refund_pending",
+                    },
+                }, { session: dbSession });
+                if (orderUpdate.modifiedCount !== 1) {
+                    throw new Error("Order could not be updated after insufficient stock");
+                }
+                // Preserve the successful Stripe payment record.
+                const paymentUpdate = await Payment.updateOne({
+                    _id: payment._id,
+                    status: "PENDING",
+                }, {
+                    $set: {
+                        status: "VALID",
+                        stripeSessionId: checkoutSession.id,
+                        ...(paymentIntentId
+                            ? { paymentIntentId }
+                            : {}),
+                    },
+                }, { session: dbSession });
+                if (paymentUpdate.modifiedCount !== 1) {
+                    throw new Error("Valid payment record could not be saved");
+                }
+                return;
             }
+            // Stock was successfully reserved. Confirm the order.
             const orderUpdate = await Order.updateOne({
                 _id: order._id,
                 paymentStatus: "unpaid",
@@ -179,9 +217,7 @@ const handleSuccessfulPayment = async (checkoutSession) => {
             if (orderUpdate.modifiedCount !== 1) {
                 throw new Error("Order payment status could not be updated");
             }
-            const paymentIntentId = typeof checkoutSession.payment_intent === "string"
-                ? checkoutSession.payment_intent
-                : checkoutSession.payment_intent?.id;
+            // Mark payment as valid.
             const paymentUpdate = await Payment.updateOne({
                 _id: payment._id,
                 status: "PENDING",
@@ -253,8 +289,24 @@ const handleStripeWebhook = async (event) => {
             break;
     }
 };
+// Get payment history for the logged-in buyer
+const getMyPayments = async (buyerEmail) => {
+    return await Payment.find({
+        buyerEmail: buyerEmail.toLowerCase(),
+    })
+        .populate({
+        path: "orderId",
+        select: "batchTitle",
+    })
+        .sort({ createdAt: -1 });
+};
+const getAllPayments = async () => {
+    return Payment.find().sort({ createdAt: -1 });
+};
 export const PaymentService = {
     createCheckoutSession,
     handleStripeWebhook,
+    getMyPayments,
+    getAllPayments
 };
 //# sourceMappingURL=payment.service.js.map

@@ -10,6 +10,8 @@ interface EnvConfig {
     STRIPE_SECRET_KEY: string;
     STRIPE_WEBHOOK_SECRET: string;
     CLIENT_URL: string;
+    GEMINI_API_KEY:string;
+    GEMINI_AI_MODEL:string;
 }
 
 const env: EnvConfig = {
@@ -21,6 +23,8 @@ const env: EnvConfig = {
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || "",
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || "",
     CLIENT_URL: process.env.CLIENT_URL || "http://localhost:3000",
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY||"",
+    GEMINI_AI_MODEL: process.env.GEMINI_AI_MODEL||""
 }
 export default env;
 

@@ -31,6 +31,74 @@ const getOperatorBatches = async (req, res, next) => {
         next(error);
     }
 };
+const updateBatch = async (req, res, next) => {
+    try {
+        if (!req.operator?.id) {
+            res.status(401).json({
+                success: false,
+                message: "Operator authentication required",
+            });
+            return;
+        }
+        const batch = await BatchService.updateBatch(req.params.id, req.operator.id, req.body);
+        res.status(200).json({
+            success: true,
+            message: "Batch updated successfully",
+            data: batch,
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+const deleteBatch = async (req, res, next) => {
+    try {
+        if (!req.operator?.id) {
+            res.status(401).json({
+                success: false,
+                message: "Operator authentication required",
+            });
+            return;
+        }
+        await BatchService.deleteBatch(req.params.id, req.operator.id);
+        res.status(200).json({
+            success: true,
+            message: "Batch deleted successfully",
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+};
+const updateBatchStatus = async (req, res, next) => {
+    try {
+        if (!req.operator?.id) {
+            res.status(401).json({
+                success: false,
+                message: "Operator authentication required",
+            });
+            return;
+        }
+        const { status } = req.body;
+        if (typeof status !== "string" ||
+            !["open", "dispatched", "delivered", "cancelled"].includes(status)) {
+            res.status(400).json({
+                success: false,
+                message: "Invalid batch status",
+            });
+            return;
+        }
+        const batch = await BatchService.updateBatchStatus(req.params.id, req.operator.id, status);
+        res.status(200).json({
+            success: true,
+            message: "Batch status updated successfully",
+            data: batch,
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+};
 const getBatchById = async (req, res, next) => {
     try {
         const id = req.params.id;
@@ -71,12 +139,34 @@ const createBatch = async (req, res, next) => {
         next(error);
     }
 };
+const getBatchOrders = async (req, res, next) => {
+    try {
+        if (!req.operator?.id) {
+            res.status(401).json({
+                success: false,
+                message: "Operator authentication required",
+            });
+            return;
+        }
+        const result = await BatchService.getBatchOrders(req.params.id, req.operator.id);
+        res.status(200).json({
+            success: true,
+            message: "Batch orders retrieved successfully",
+            data: result,
+        });
+    }
+    catch (error) {
+        next(error);
+    }
+};
 export const BatchController = {
     getAllBatches,
     getBatchById,
     createBatch,
-    getOperatorBatches
-    // updateBatch,
-    // deleteBatch
+    getOperatorBatches,
+    updateBatch,
+    deleteBatch,
+    updateBatchStatus,
+    getBatchOrders
 };
 //# sourceMappingURL=batch.controller.js.map
